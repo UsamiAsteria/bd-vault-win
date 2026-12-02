@@ -31,6 +31,28 @@ PROJECT_ROOT: Path = (
 )
 TOOLS_DIR: Path = PROJECT_ROOT / "tools"
 
+
+def resolve_state_root(app_root: Optional[Path] = None) -> Path:
+    """Resolve writable runtime state directory (supports Installed & Portable modes)."""
+    env_override = os.environ.get("BDVAULT_STATE_ROOT", "").strip()
+    if env_override:
+        return Path(env_override)
+    root = app_root or PROJECT_ROOT
+    local_state = root / "state"
+    if not getattr(sys, "frozen", False):
+        return local_state
+    if (root / "portable.flag").is_file() or (local_state / "settings.json").is_file():
+        try:
+            local_state.mkdir(parents=True, exist_ok=True)
+            probe = local_state / f".write_test_{os.getpid()}"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink(missing_ok=True)
+            return local_state
+        except OSError:
+            pass
+    base = Path(os.environ.get("LOCALAPPDATA") or str(Path.home()))
+    return base / "BD-VAULT" / "state"
+
 # Win32 GetDriveTypeW constants
 DRIVE_REMOVABLE = 2
 DRIVE_FIXED = 3
@@ -961,7 +983,7 @@ def get_external_imgburn_telemetry() -> Optional[Dict]:
 _VER_LOCK = threading.Lock()
 _INT_VERIFY: Optional[Dict] = None
 _EXT_VER_STATE: Dict = {"pid": None, "samples": [], "logs": [], "last_log_ts": 0.0}
-_EXT_VERIFY_FILE = PROJECT_ROOT / "state" / "ext_verify.json"
+_EXT_VERIFY_FILE = resolve_state_root() / "ext_verify.json"
 
 
 def update_internal_verify_telemetry(data: Optional[Dict]) -> None:

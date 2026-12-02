@@ -1,0 +1,60 @@
+﻿; BD-VAULT Simplified Chinese overlay for Inno Setup 6 (paired with compiler:Default.isl)
+
+[LangOptions]
+LanguageName=简体中文
+LanguageID=$0804
+LanguageCodePage=936
+DialogFontName=Microsoft YaHei UI
+DialogFontSize=9
+
+[Messages]
+SetupAppTitle=安装 - BD-VAULT
+SetupWindowTitle=安装 - %1
+UninstallAppTitle=卸载
+UninstallAppFullTitle=%1 卸载程序
+InformationTitle=提示
+ConfirmTitle=确认
+ErrorTitle=错误
+ButtonBack=< 上一步(&B)
+ButtonNext=下一步(&N) >
+ButtonInstall=安装(&I)
+ButtonOK=确定
+ButtonCancel=取消
+ButtonYes=是(&Y)
+ButtonYesToAll=全部是(&A)
+ButtonNo=否(&N)
+ButtonNoToAll=全部否(&O)
+ButtonFinish=完成(&F)
+ButtonBrowse=浏览(&R)...
+ButtonWizardBrowse=浏览(&R)...
+ButtonNewFolder=新建文件夹(&M)
+SelectLanguageTitle=选择安装语言
+SelectLanguageLabel=请选择安装过程中使用的语言。
+ClickNext=点击“下一步”继续，或点击“取消”退出安装程序。
+ExitSetupTitle=退出安装程序
+ExitSetupMessage=安装尚未完成。如果现在退出，程序将不会被安装。%n%n您可以稍后再次运行安装程序以完成安装。%n%n确实要退出安装程序吗？
+WelcomeLabel1=欢迎使用 [name] 安装向导
+WelcomeLabel2=本向导将在您的计算机上安装 [name/ver]。%n%n建议您在继续之前关闭所有其他正在运行的应用程序。
+WizardSelectDir=选择安装位置
+SelectDirDesc=[name] 将安装到哪里？
+SelectDirLabel3=安装程序会将 [name] 安装到以下文件夹中。
+SelectDirBrowseLabel=若要继续，请点击“下一步”。若要选择其他文件夹，请点击“浏览”。
+DiskSpaceGBLabel=至少需要 [gb] GB 的可用磁盘空间。
+DiskSpaceMBLabel=至少需要 [mb] MB 的可用磁盘空间。
+WizardSelectTasks=选择附加任务
+SelectTasksDesc=您希望执行哪些附加任务？
+SelectTasksLabel2=请选择安装 [name] 时希望安装程序执行的附加任务，然后点击“下一步”。
+WizardReady=准备安装
+ReadyLabel1=安装程序已准备好在您的计算机上开始安装 [name]。
+ReadyLabel2a=点击“安装”继续安装进程；若要回顾或更改任何设置，请点击“上一步”。
+ReadyLabel2b=点击“安装”继续安装进程。
+ReadyMemoDir=目标位置：
+ReadyMemoTasks=附加任务：
+WizardInstalling=正在安装
+InstallingLabel=正在您的计算机上安装 [name]，请稍候...
+FinishedHeadingLabel=[name] 安装向导已完成
+FinishedLabelNoIcons=安装程序已在您的计算机上完成 [name] 的安装。
+FinishedLabel=安装程序已在您的计算机上完成 [name] 的安装。您可以通过已安装的快捷方式启动此应用程序。
+ClickFinish=点击“完成”退出安装向导。
+ConfirmUninstall=您确定要完全移除 %1 及其所有组件吗？（您的冷备归档元数据与日志不会受影响）
+UninstalledAll=%1 已成功从您的计算机中移除。

@@ -17,19 +17,43 @@ import traceback
 import urllib.request
 from pathlib import Path
 
+APP_VERSION = "1.0.0"
+APP_MUTEX_NAME = r"Local\BDVaultDesktopAppMutex"
 WINDOW_TITLE = "BD-VAULT · Windows 蓝光冷备控制台"
 _IS_FROZEN = bool(getattr(sys, "frozen", False))
 _BASE_DIR = Path(sys.executable).resolve().parent if _IS_FROZEN else Path(__file__).resolve().parent
 _APP_ROOT = _BASE_DIR if _IS_FROZEN else _BASE_DIR.parent
 _MEIPASS = Path(getattr(sys, "_MEIPASS", str(_BASE_DIR)))
+_APP_MUTEX_HANDLE = None
+
+
+def _default_state_dir() -> Path:
+    env_override = os.environ.get("BDVAULT_STATE_ROOT", "").strip()
+    if env_override:
+        return Path(env_override)
+    local_state = _APP_ROOT / "state"
+    if not _IS_FROZEN:
+        return local_state
+    if (_APP_ROOT / "portable.flag").is_file() or (local_state / "settings.json").is_file():
+        try:
+            local_state.mkdir(parents=True, exist_ok=True)
+            probe = local_state / f".write_test_{os.getpid()}"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink(missing_ok=True)
+            return local_state
+        except OSError:
+            pass
+    base = Path(os.environ.get("LOCALAPPDATA") or str(Path.home()))
+    return base / "BD-VAULT" / "state"
 
 
 def _setup_stdio_for_windowed() -> None:
     """无控制台窗口 (--noconsole) 模式下将 stdout/stderr 重定向至日志文件，防止 print 崩溃。"""
+    state_dir = _default_state_dir()
+    os.environ.setdefault("BDVAULT_STATE_ROOT", str(state_dir))
     if sys.stdout is not None and sys.stderr is not None:
         return
     try:
-        state_dir = Path(os.environ.get("BDVAULT_STATE_ROOT", str(_APP_ROOT / "state")))
         log_dir = state_dir / "logs"
         log_dir.mkdir(parents=True, exist_ok=True)
         fp = (log_dir / "app_window.log").open("a", encoding="utf-8", buffering=1)
@@ -214,7 +238,13 @@ def _on_window_closing() -> bool:
 
 
 def main() -> int:
+    global _APP_MUTEX_HANDLE
     multiprocessing.freeze_support()
+    if os.name == "nt" and _APP_MUTEX_HANDLE is None:
+        try:
+            _APP_MUTEX_HANDLE = ctypes.windll.kernel32.CreateMutexW(None, False, APP_MUTEX_NAME)
+        except Exception:
+            pass
     host = server.HOST
     port = server.PORT
     url = f"http://{host}:{port}/"

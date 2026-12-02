@@ -28,8 +28,9 @@ if not _IS_FROZEN and str(_APP_DIR) not in sys.path:
 import engine
 import win_platform
 
+APP_VERSION = "1.0.0"
 APP_ROOT = _APP_DIR if _IS_FROZEN else _APP_DIR.parent
-STATE_ROOT = Path(os.environ.get("BDVAULT_STATE_ROOT", str(APP_ROOT / "state")))
+STATE_ROOT = win_platform.resolve_state_root(APP_ROOT)
 CAPSULE_DIR = Path(os.environ.get("BDVAULT_CAPSULE_DIR", str(APP_ROOT / "capsule")))
 DEFAULT_OUTPUT_ROOT = Path(os.environ.get("BDVAULT_OUTPUT_ROOT", r"C:\bd-vault-output"))
 SOURCE_ROOT = Path(os.environ.get("BDVAULT_SOURCE_ROOT", "C:\\"))

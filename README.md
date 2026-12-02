@@ -36,7 +36,14 @@
 
 ## 快速开始
 
-### 方式一：Web 控制台模式（零第三方 Python 依赖）
+### 方式一：直接下载安装版 / 免安装便携版（推荐，无需配置 Python）
+
+前往 [GitHub Releases](https://github.com/UsamiAsteria/bd-vault-win/releases) 下载最新发布包：
+
+- **Windows 安装版（`BD-VAULT-Setup-v*-win64.exe`）**：支持当前用户或全机安装、自动创建开始菜单与桌面快捷方式、支持标准控制面板卸载；运行配置与断点状态存放于 `%LOCALAPPDATA%\BD-VAULT\state`，覆盖升级不丢配置。
+- **绿色便携版（`BD-VAULT-Portable-v*-win64.zip`）**：解压即用，内置 `portable.flag`，所有配置与日志保存在程序同级 `state/` 目录内。
+
+### 方式二：源码 Web 控制台模式（零第三方 Python 依赖）
 仅需本机安装 Python 3.10+，无需 `pip install` 任何第三方包，直接双击运行：
 
 ```bat
@@ -51,9 +58,9 @@ python app/server.py
 
 默认监听 `http://127.0.0.1:18080/`。
 
-### 方式二：Windows 原生暗色窗口模式 / 打包独立 `BD-VAULT.exe`
+### 方式三：从源码构建独立 `BD-VAULT.exe` 与 Windows 安装包
 
-1. 安装桌面窗口与打包依赖：
+1. 安装桌面窗口与打包依赖（如需编译 Setup 安装包，还需安装 [Inno Setup 6](https://jrsoftware.org/isinfo.php)：`winget install JRSoftware.InnoSetup`）：
    ```powershell
    pip install -r requirements.txt
    ```
@@ -61,9 +68,9 @@ python app/server.py
    ```powershell
    python app/launcher.py
    ```
-3. 一键构建独立可执行程序目录（`dist\BD-VAULT\BD-VAULT.exe`，脱离 Python 环境独立运行）：
+3. 一键构建独立可执行程序（`dist\BD-VAULT\BD-VAULT.exe`）及 Release 安装包/便携包（`dist\release\`）：
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\build_exe.ps1
+   powershell -ExecutionPolicy Bypass -File .\build_installer.ps1 -Version 1.0.0
    ```
 
 ---
@@ -82,9 +89,11 @@ bd-vault-win/
 │   ├── bdvault.ico      # 应用图标
 │   └── static/
 │       └── index.html   # 单文件暗色高对比前端界面
+├── installer/           # Inno Setup 6 安装向导脚本与简体中文界面包
 ├── tools/               # 内置便携版 par2cmdline-turbo 与 dvdisaster CLI
 ├── capsule/             # 随盘刻录的多平台离线恢复工具包 (_RECOVERY_TOOLS)
 ├── start_bdvault_win.bat
 ├── build_exe.ps1
+├── build_installer.ps1
 └── requirements.txt
 ```
