@@ -17,7 +17,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 try:
     from . import win_platform, win_burner
@@ -122,28 +122,77 @@ def resolve_disc_dir(job_dir: Path, disc_info: Dict) -> Path:
     return job_dir / "DISCS" / disc_info["label"]
 
 
-def scan_source_stats(source_path: Path) -> Dict:
-    """快速统计源目录文件数与总字节数。"""
-    if not source_path.exists():
-        raise FileNotFoundError(f"源路径不存在: {source_path}")
-    if source_path.is_file():
-        sz = source_path.stat().st_size
-        return {"files": 1, "dirs": 0, "total_bytes": sz, "human": human_bytes(sz)}
+def resolve_source_paths(
+    source_root: Path,
+    rels_or_str: Union[str, Sequence[str]],
+) -> List[Path]:
+    """解析单个或多个源路径，自动去重并校验父子目录重叠与顶层重名冲突。"""
+    if isinstance(rels_or_str, (list, tuple)):
+        raw_items = [str(x).strip() for x in rels_or_str if str(x).strip()]
+    else:
+        raw_items = [s.strip() for s in re.split(r"[\r\n|]+", str(rels_or_str or "")) if s.strip()]
+    if not raw_items:
+        return [resolve_source_path(source_root, "")]
+
+    resolved: List[Path] = []
+    seen_norm: set = set()
+    for raw in raw_items:
+        p = resolve_source_path(source_root, raw)
+        key = os.path.normcase(str(p))
+        if key not in seen_norm:
+            seen_norm.add(key)
+            resolved.append(p)
+
+    for i, p1 in enumerate(resolved):
+        for j, p2 in enumerate(resolved):
+            if i == j:
+                continue
+            try:
+                p2.relative_to(p1)
+                raise ValueError(f"所选目录存在父子包含重叠：{p1} 已包含 {p2}，请移除重复子项")
+            except ValueError as exc:
+                if "父子包含重叠" in str(exc):
+                    raise
+
+    if len(resolved) > 1:
+        name_map: Dict[str, Path] = {}
+        for p in resolved:
+            nk = p.name.lower()
+            if nk in name_map:
+                raise ValueError(
+                    f"多选路径中存在同名顶层项 '{p.name}'（{name_map[nk]} 与 {p}），归档根目录将冲突，请分开归档或重命名"
+                )
+            name_map[nk] = p
+    return resolved
+
+
+def scan_source_stats(source_path: Union[Path, Sequence[Path]]) -> Dict:
+    """快速统计单个或多个源目录/文件的文件数与总字节数。"""
+    paths = list(source_path) if isinstance(source_path, (list, tuple)) else [source_path]
+    if not paths:
+        raise ValueError("未指定任何源路径")
     files = 0
     dirs = 0
     total = 0
-    for root, dnames, fnames in os.walk(source_path):
-        dirs += len(dnames)
-        for fn in fnames:
-            fp = os.path.join(root, fn)
-            try:
-                st = os.lstat(fp)
-                if os.path.isfile(fp) and not os.path.islink(fp):
-                    files += 1
-                    total += st.st_size
-            except OSError:
-                continue
-    return {"files": files, "dirs": dirs, "total_bytes": total, "human": human_bytes(total)}
+    for sp in paths:
+        if not sp.exists():
+            raise FileNotFoundError(f"源路径不存在: {sp}")
+        if sp.is_file():
+            files += 1
+            total += sp.stat().st_size
+            continue
+        for root, dnames, fnames in os.walk(sp):
+            dirs += len(dnames)
+            for fn in fnames:
+                fp = os.path.join(root, fn)
+                try:
+                    st = os.lstat(fp)
+                    if os.path.isfile(fp) and not os.path.islink(fp):
+                        files += 1
+                        total += st.st_size
+                except OSError:
+                    continue
+    return {"files": files, "dirs": dirs, "sources": len(paths), "total_bytes": total, "human": human_bytes(total)}
 
 
 @dataclass
@@ -164,6 +213,7 @@ class ArchiveConfig:
     burn_eject: bool = False       # 默认关闭刻完自动弹盘
     burn_disable_spare: bool = True  # BD-R DL 关闭 Spare Area 可用达 46.61 GiB 且显著提速
     burn_auto_next: bool = True    # 换入新空白盘自动续刻下一张
+    source_rels: Optional[List[str]] = None  # 多选源目录/文件路径列表
 
 
 def _normalize_job_base(raw_name: str) -> str:
@@ -305,7 +355,7 @@ def compute_par2_params(
 
 
 def plan_archive(
-    source_path: Path,
+    source_path: Union[Path, Sequence[Path]],
     media: str = "bd50",
     parity_discs: int = 2,
     use_dvdisaster: bool = False,
@@ -551,36 +601,40 @@ def _run_build_udf_iso(
     log_file.unlink(missing_ok=True)
 
 
-def write_manifest(source_path: Path, manifest_file: Path) -> int:
-    """生成全量文件清单 MANIFEST_ALL.txt，包含相对路径、字节数与修改时间。"""
+def write_manifest(source_path: Union[Path, Sequence[Path]], manifest_file: Path) -> int:
+    """生成全量文件清单 MANIFEST_ALL.txt，包含相对路径、字节数与修改时间（支持单路径与多路径）。"""
+    paths = list(source_path) if isinstance(source_path, (list, tuple)) else [source_path]
+    multi = len(paths) > 1
+    src_hdr = ", ".join(p.name for p in paths)
     count = 0
     lines: List[str] = [
         "# BD-VAULT ARCHIVE MANIFEST",
-        f"# Source: {source_path.name}",
+        f"# Source: {src_hdr}",
         f"# Generated: {time.strftime('%Y-%m-%d %H:%M:%S')}",
         "# Format: <BYTES>\t<MTIME_ISO>\t<RELATIVE_PATH>",
         "",
     ]
-    if source_path.is_file():
-        st = source_path.stat()
-        mt = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(st.st_mtime))
-        lines.append(f"{st.st_size}\t{mt}\t{source_path.name}")
-        count = 1
-    else:
-        base = source_path
-        for root, dnames, fnames in os.walk(base):
-            dnames.sort()
-            fnames.sort()
-            for fn in fnames:
-                fp = Path(root) / fn
-                try:
-                    st = fp.lstat()
-                    rel = fp.relative_to(base).as_posix()
-                    mt = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(st.st_mtime))
-                    lines.append(f"{st.st_size}\t{mt}\t{rel}")
-                    count += 1
-                except OSError:
-                    continue
+    for sp in paths:
+        if sp.is_file():
+            st = sp.stat()
+            mt = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(st.st_mtime))
+            lines.append(f"{st.st_size}\t{mt}\t{sp.name}")
+            count += 1
+        else:
+            for root, dnames, fnames in os.walk(sp):
+                dnames.sort()
+                fnames.sort()
+                for fn in fnames:
+                    fp = Path(root) / fn
+                    try:
+                        st = fp.lstat()
+                        sub_rel = fp.relative_to(sp).as_posix()
+                        rel = f"{sp.name}/{sub_rel}" if multi else sub_rel
+                        mt = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(st.st_mtime))
+                        lines.append(f"{st.st_size}\t{mt}\t{rel}")
+                        count += 1
+                    except OSError:
+                        continue
     manifest_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return count
 
@@ -658,7 +712,7 @@ BD-VAULT 蓝光跨盘纠删码冷备恢复说明书 / COLD ARCHIVE RECOVERY GUID
 
 
 def _pack_tar_stream(
-    source_path: Path,
+    source_path: Union[Path, Sequence[Path]],
     staging_dir: Path,
     job_name: str,
     chunk_bytes: int,
@@ -670,9 +724,10 @@ def _pack_tar_stream(
 ) -> Tuple[List[Path], Dict[str, str]]:
     """使用 tar --format=pax 流式打包并精确切分为 <= chunk_bytes 的分卷，16MiB 大缓冲 + 异步 SHA256。"""
     tar_exe = _require_tool("tar", "Windows 10/11 系统自带 tar.exe")
-    parent = source_path.parent
-    target_name = source_path.name
-    cmd = [tar_exe, "--format=pax", "-cf", "-", "-C", str(parent), target_name]
+    paths = list(source_path) if isinstance(source_path, (list, tuple)) else [source_path]
+    cmd = [tar_exe, "--format=pax", "-cf", "-"]
+    for sp in paths:
+        cmd.extend(["-C", str(sp.parent), sp.name])
     log_cb(f"$ {' '.join(cmd)} -> {job_name}.tar.part.XXXX (每块 {human_bytes(chunk_bytes)})")
 
     proc = subprocess.Popen(
@@ -793,7 +848,7 @@ def _pack_tar_stream(
 
 
 def _pack_7z_store(
-    source_path: Path,
+    source_path: Union[Path, Sequence[Path]],
     staging_dir: Path,
     job_name: str,
     chunk_bytes: int,
@@ -803,11 +858,13 @@ def _pack_7z_store(
 ) -> Tuple[List[Path], Dict[str, str]]:
     """使用 7z 仅存储模式 (-mx=0) 分卷打包，随后计算每卷 SHA256。"""
     sevenz_exe = _require_tool("7z", "请安装 7-Zip 并确保 7z.exe 在默认路径或 PATH 中")
+    paths = list(source_path) if isinstance(source_path, (list, tuple)) else [source_path]
     out_base = staging_dir / f"{job_name}.7z"
     cmd = [sevenz_exe, "a", "-mx=0", f"-v{chunk_bytes}b"]
     if threads > 0:
         cmd.append(f"-mmt={threads}")
-    cmd.extend([str(out_base), str(source_path)])
+    cmd.append(str(out_base))
+    cmd.extend(str(sp) for sp in paths)
     run_logged(cmd, log_cb)
     parts = sorted(staging_dir.glob(f"{job_name}.7z.*"))
     if not parts:
@@ -1012,9 +1069,11 @@ def create_archive(
     burn_fn: Optional[Callable[..., Dict]] = None,
 ) -> Dict:
     """执行完整跨盘蓝光冷备流水线（支持边生成边刻录），返回完整元数据。"""
-    source_path = resolve_source_path(source_root, cfg.source_rel)
-    if not source_path.exists():
-        raise FileNotFoundError(f"源目录不存在: {source_path}")
+    raw_sources: Union[str, Sequence[str]] = cfg.source_rels if cfg.source_rels else cfg.source_rel
+    source_paths = resolve_source_paths(source_root, raw_sources)
+    for sp in source_paths:
+        if not sp.exists():
+            raise FileNotFoundError(f"源路径不存在: {sp}")
     if cfg.media not in MEDIA_PROFILES:
         raise ValueError(f"未知盘片规格: {cfg.media}")
 
@@ -1035,16 +1094,22 @@ def create_archive(
     staging_dir.mkdir(parents=True, exist_ok=True)
     b_status_cb = burn_status_cb or (lambda s: None)
 
+    src_display = (
+        str(source_paths[0])
+        if len(source_paths) == 1
+        else f"{source_paths[0]} 等 {len(source_paths)} 个源路径"
+    )
     log_cb(f"=== 开始创建蓝光跨盘冷备: {safe_job} ===")
     log_cb(
-        f"源路径: {source_path} | 盘片: {prof['name']} | 容灾盘数: {cfg.parity_discs} 张 | "
+        f"源路径 ({len(source_paths)} 项): {', '.join(str(p) for p in source_paths)} | "
+        f"盘片: {prof['name']} | 容灾盘数: {cfg.parity_discs} 张 | "
         f"边生成边刻录: {'开启' if cfg.stream_burn else '关闭'}"
     )
 
     progress_cb("scanning", 5.0)
-    stats = scan_source_stats(source_path)
+    stats = scan_source_stats(source_paths)
     manifest_tmp = staging_dir / "MANIFEST_ALL.txt"
-    file_count = write_manifest(source_path, manifest_tmp)
+    file_count = write_manifest(source_paths, manifest_tmp)
     log_cb(f"扫描完成: 共 {file_count} 个文件，总大小 {stats['human']}")
 
     est_chunks = max(1, math.ceil(max(1, stats["total_bytes"]) / chunk_bytes))
@@ -1053,7 +1118,8 @@ def create_archive(
         "job_name": safe_job,
         "status": "generating",
         "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "source_rel": cfg.source_rel,
+        "source_rel": cfg.source_rel if len(source_paths) == 1 and cfg.source_rel else src_display,
+        "source_rels": [str(p) for p in source_paths],
         "media": cfg.media,
         "media_name": prof["name"],
         "pack_format": cfg.pack_format,
@@ -1129,11 +1195,11 @@ def create_archive(
             if cfg.stream_burn:
                 log_cb("[提示] 7z 模式不支持按块流式回调，将在 7z 打包完成后立即逐盘推送刻录队列")
             data_parts, part_hashes = _pack_7z_store(
-                source_path, staging_dir, safe_job, chunk_bytes, cfg.threads, log_cb, progress_cb
+                source_paths, staging_dir, safe_job, chunk_bytes, cfg.threads, log_cb, progress_cb
             )
         else:
             data_parts, part_hashes = _pack_tar_stream(
-                source_path, staging_dir, safe_job, chunk_bytes, log_cb, progress_cb,
+                source_paths, staging_dir, safe_job, chunk_bytes, log_cb, progress_cb,
                 stats["total_bytes"],
                 on_chunk_done=_on_chunk_done if cfg.stream_burn else None,
                 io_yield_event=io_yield_event if cfg.stream_burn else None,

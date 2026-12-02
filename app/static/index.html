@@ -97,11 +97,12 @@
   .row { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 12px; }
   .field { flex: 1; min-width: 140px; }
   label.lbl { display: block; font-size: 12px; color: var(--dim); margin-bottom: 4px; }
-  input[type=text], input[type=number], select {
+  input[type=text], input[type=number], textarea, select {
     width: 100%; background: #000000; color: #ffffff; border: 1px solid #383838;
-    padding: 7px 10px; font-size: 13px; outline: none;
+    padding: 7px 10px; font-size: 13px; outline: none; font-family: inherit;
   }
-  input:focus, select:focus { border-color: #ffffff; }
+  textarea { resize: vertical; line-height: 1.45; min-height: 52px; }
+  input:focus, textarea:focus, select:focus { border-color: #ffffff; }
   button {
     background: transparent; color: #ffffff; border: 1px solid #444444;
     padding: 6px 12px; font-size: 13px; cursor: pointer;
@@ -129,9 +130,10 @@
   .tag.ext { font-size: 11px; border-color: #555555; color: #cccccc; background: #141414; margin-left: 4px; font-family: ui-monospace, Consolas, monospace; }
   .path-pill { font-size: 11px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
   .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; margin-right: 12px; }
-  .browser { max-height: 220px; overflow-y: auto; border: 1px solid var(--line); }
+  .browser { max-height: 220px; overflow-y: auto; border: 1px solid var(--line); outline: none; }
+  .browser:focus { border-color: #555555; }
   @media (min-width: 1240px) { .browser { max-height: clamp(135px, 23vh, 230px); } }
-  .b-item { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border-bottom: 1px solid #141414; cursor: pointer; font-size: 13px; }
+  .b-item { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border-bottom: 1px solid #141414; cursor: pointer; font-size: 13px; user-select: none; -webkit-user-select: none; }
   .b-item:hover { background: #111111; }
   .b-item.sel { background: #ffffff; color: #000000; font-weight: 600; }
   .b-item.sel .meta { color: #333333; }
@@ -231,19 +233,25 @@
       <section>
         <div class="sec-hd">
           <h2>新建归档</h2>
-          <span class="meta">Windows 本机与映射盘只读浏览</span>
+          <span class="meta">Ctrl 点选多目录 · Shift 连续多选 · 双击进入</span>
         </div>
         <div class="pane-scroll"><div class="grid2">
           <div>
             <div class="row" style="margin-bottom:8px;">
               <button class="ghost sm" onclick="goUp()">↑ 上级 / 盘符</button>
               <span id="curPath" class="meta" style="flex:1;word-break:break-all;">此电脑（盘符列表）</span>
-              <button class="ghost sm" onclick="useCurrentDir()">选中当前目录</button>
+              <button class="ghost sm" onclick="useCurrentDir(event)" title="直接选定当前所在目录（按住 Ctrl 点击可追加）">选中当前目录</button>
             </div>
-            <div id="browserList" class="browser"></div>
+            <div id="browserList" class="browser" tabindex="0" onkeydown="onBrowserKeyDown(event)"></div>
             <div style="margin-top:10px;">
-              <label class="lbl">已选源路径</label>
-              <input id="sourceRel" type="text" placeholder="点击下方盘符/目录选择，或直接输入如 Z:\档案备份" />
+              <div class="row" style="margin-bottom:4px;justify-content:space-between;">
+                <label class="lbl" style="margin:0;">已选源路径 <span id="selCountMeta" class="meta"></span></label>
+                <div style="display:flex;gap:4px;">
+                  <button type="button" class="ghost sm" onclick="selectAllCurrentItems()" title="全选当前目录下的文件夹/文件 (Ctrl+A)">全选本页</button>
+                  <button type="button" class="ghost sm" onclick="clearSelectedSources()">清空</button>
+                </div>
+              </div>
+              <textarea id="sourceRel" rows="2" placeholder="点击上方目录选择（支持按住 Ctrl 点选多个、Shift 连续多选），也可每行输入一个路径" oninput="onManualSourceInput()"></textarea>
             </div>
           </div>
 
@@ -395,6 +403,9 @@
 <script>
 let curBrowsePath = "";
 let curBrowseParent = "";
+let lastBrowseEntries = [];
+let selectedRels = [];
+let lastAnchorIndex = -1;
 let selectedJobId = null;
 let cachedDrives = [];
 let cachedArchives = [];
@@ -606,6 +617,66 @@ async function ejectSelectedDrive() {
   } catch (e) { alert("弹盘失败: " + e.message); }
 }
 
+function normWinKey(p) {
+  return String(p || "").trim().replace(/\//g, "\\").replace(/([^:])\\+$/, "$1").toLowerCase();
+}
+function isDriveRootRel(p) {
+  return /^[A-Za-z]:\\?$/.test(String(p || "").trim());
+}
+function getSelectedSourceList() {
+  return String($("sourceRel").value || "")
+    .split(/[\r\n|]+/)
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+function refreshBrowserHighlights() {
+  const selSet = new Set(selectedRels.map(normWinKey));
+  document.querySelectorAll("#browserList .b-item[data-rel]").forEach(node => {
+    node.classList.toggle("sel", selSet.has(normWinKey(node.dataset.rel)));
+  });
+  const cntEl = $("selCountMeta");
+  if (cntEl) cntEl.textContent = selectedRels.length ? `（已选 ${selectedRels.length} 项）` : "";
+}
+function syncSourceUI(skipInputText) {
+  if (!skipInputText) {
+    const ta = $("sourceRel");
+    ta.value = selectedRels.join("\n");
+    ta.rows = Math.min(5, Math.max(2, selectedRels.length));
+  }
+  refreshBrowserHighlights();
+  if (selectedRels.length && !$("jobName").value.trim()) $("jobName").value = defaultJobName();
+}
+function onManualSourceInput() {
+  const seen = new Set();
+  selectedRels = [];
+  for (const item of getSelectedSourceList()) {
+    const k = normWinKey(item);
+    if (k && !seen.has(k)) { seen.add(k); selectedRels.push(item); }
+  }
+  syncSourceUI(true);
+}
+function clearSelectedSources() {
+  selectedRels = [];
+  lastAnchorIndex = -1;
+  syncSourceUI(false);
+}
+function selectAllCurrentItems() {
+  const valid = lastBrowseEntries.filter(it => it.rel && !isDriveRootRel(it.rel)).map(it => it.rel);
+  if (!valid.length) return;
+  const seen = new Set(selectedRels.map(normWinKey));
+  for (const r of valid) {
+    const k = normWinKey(r);
+    if (!seen.has(k)) { seen.add(k); selectedRels.push(r); }
+  }
+  syncSourceUI(false);
+}
+function onBrowserKeyDown(ev) {
+  if ((ev.ctrlKey || ev.metaKey) && (ev.key === "a" || ev.key === "A")) {
+    ev.preventDefault();
+    selectAllCurrentItems();
+  }
+}
+
 async function browse(rel) {
   curBrowsePath = rel || "";
   $("curPath").textContent = curBrowsePath ? curBrowsePath : "此电脑（盘符列表）";
@@ -613,27 +684,73 @@ async function browse(rel) {
     const d = await api("/api/browse?path=" + encodeURIComponent(curBrowsePath));
     curBrowsePath = d.path || "";
     curBrowseParent = d.parent || "";
+    lastBrowseEntries = d.entries || [];
+    lastAnchorIndex = -1;
     $("curPath").textContent = curBrowsePath ? curBrowsePath : "此电脑（盘符列表）";
     const el = $("browserList");
-    if (!d.entries || !d.entries.length) { el.innerHTML = '<div class="b-item meta">（空目录）</div>'; return; }
-    el.innerHTML = d.entries.map(item => {
-      const selCls = ($("sourceRel").value === item.rel) ? " sel" : "";
-      const isDriveRoot = /^[A-Za-z]:\\?$/.test(item.rel || "");
+    if (!lastBrowseEntries.length) { el.innerHTML = '<div class="b-item meta">（空目录）</div>'; return; }
+    const selSet = new Set(selectedRels.map(normWinKey));
+    el.innerHTML = lastBrowseEntries.map((item, idx) => {
+      const selCls = selSet.has(normWinKey(item.rel)) ? " sel" : "";
+      const isDriveRoot = isDriveRootRel(item.rel);
       const prefix = isDriveRoot ? "[盘符] " : (item.is_dir ? "[目录] " : "");
-      return `<div class="b-item${selCls}" data-rel="${esc(item.rel)}" data-dir="${item.is_dir ? 1 : 0}"
-        onclick="onPickItem(this)" ondblclick="onDblItem(this)">
+      return `<div class="b-item${selCls}" data-rel="${esc(item.rel)}" data-dir="${item.is_dir ? 1 : 0}" data-idx="${idx}"
+        onclick="onPickItem(event, this, ${idx})" ondblclick="onDblItem(event, this)">
         <span>${prefix}${esc(item.name)}</span><span class="meta">${esc(item.size_human)}</span></div>`;
     }).join("");
   } catch (e) { $("browserList").innerHTML = `<div class="b-item">读取失败: ${esc(e.message)}</div>`; }
 }
 
-function onPickItem(el) {
-  $("sourceRel").value = el.dataset.rel;
-  document.querySelectorAll(".b-item.sel").forEach(x => x.classList.remove("sel"));
-  el.classList.add("sel");
-  if (!$("jobName").value.trim()) $("jobName").value = defaultJobName();
+function onPickItem(ev, el, idx) {
+  const rel = el.dataset.rel;
+  if (!rel) return;
+  if (isDriveRootRel(rel)) {
+    document.querySelectorAll("#browserList .b-item.sel").forEach(x => x.classList.remove("sel"));
+    el.classList.add("sel");
+    return;
+  }
+  const hasCtrl = !!(ev && (ev.ctrlKey || ev.metaKey));
+  const hasShift = !!(ev && ev.shiftKey);
+  if (hasShift && lastBrowseEntries.length) {
+    const anchor = lastAnchorIndex >= 0 ? lastAnchorIndex : idx;
+    const lo = Math.min(anchor, idx), hi = Math.max(anchor, idx);
+    const rangeRels = lastBrowseEntries
+      .slice(lo, hi + 1)
+      .filter(it => it && it.rel && !isDriveRootRel(it.rel))
+      .map(it => it.rel);
+    if (hasCtrl) {
+      const seen = new Set(selectedRels.map(normWinKey));
+      for (const r of rangeRels) {
+        const k = normWinKey(r);
+        if (!seen.has(k)) { seen.add(k); selectedRels.push(r); }
+      }
+    } else {
+      selectedRels = rangeRels;
+    }
+    if (lastAnchorIndex < 0) lastAnchorIndex = idx;
+  } else if (hasCtrl) {
+    const k = normWinKey(rel);
+    const pos = selectedRels.findIndex(x => normWinKey(x) === k);
+    if (pos >= 0) selectedRels.splice(pos, 1);
+    else selectedRels.push(rel);
+    lastAnchorIndex = idx;
+  } else {
+    selectedRels = [rel];
+    lastAnchorIndex = idx;
+  }
+  syncSourceUI(false);
 }
-function onDblItem(el) { if (el.dataset.dir === "1") browse(el.dataset.rel); }
+function onDblItem(ev, el) {
+  if (el.dataset.dir !== "1") return;
+  const rel = el.dataset.rel;
+  if (!(ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey))) {
+    if (selectedRels.length === 1 && normWinKey(selectedRels[0]) === normWinKey(rel)) {
+      selectedRels = [];
+      syncSourceUI(false);
+    }
+  }
+  browse(rel);
+}
 function goUp() {
   if (!curBrowsePath) return browse("");
   if (curBrowseParent !== curBrowsePath) return browse(curBrowseParent);
@@ -645,32 +762,39 @@ function goUp() {
   const up = trimmed.slice(0, idx);
   browse(/^[A-Za-z]:$/.test(up) ? (up + "\\") : up);
 }
-function useCurrentDir() {
-  if (!curBrowsePath) return alert("请先双击进入某个盘符或子目录");
-  $("sourceRel").value = curBrowsePath;
-  if (!$("jobName").value.trim()) $("jobName").value = defaultJobName();
+function useCurrentDir(ev) {
+  if (!curBrowsePath || isDriveRootRel(curBrowsePath)) return alert("请先双击进入某个具体子目录（不可直接选磁盘根目录）");
+  if (ev && (ev.ctrlKey || ev.metaKey)) {
+    const k = normWinKey(curBrowsePath);
+    if (!selectedRels.some(x => normWinKey(x) === k)) selectedRels.push(curBrowsePath);
+  } else {
+    selectedRels = [curBrowsePath];
+  }
+  syncSourceUI(false);
 }
 
 async function calcPlan() {
-  const source_rel = $("sourceRel").value.trim();
-  if (!source_rel) return alert("请先选择源目录或文件");
+  const source_rels = getSelectedSourceList();
+  if (!source_rels.length) return alert("请先选择至少一个源目录或文件");
   const box = $("planBox"); box.style.display = "block"; box.textContent = "统计中...";
   try {
     const p = await api("/api/plan", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
-        source_rel, media: $("mediaSel").value,
+        source_rel: source_rels[0], source_rels,
+        media: $("mediaSel").value,
         parity_discs: Number($("paritySel").value),
         make_iso: $("chkIso").checked, use_dvdisaster: $("chkEcc").checked
       })
     });
-    box.innerHTML = `源 <b>${esc(p.source_human)}</b> (${p.files} 文件) · 预计 <b>${p.total_discs} 张盘</b>（${p.data_discs} 数据 + ${p.parity_discs} 校验）· 暂存约 ${esc(p.est_output_human)}`;
+    const cntTag = (p.source_count > 1) ? `${p.source_count} 个源路径 · 共 ` : "";
+    box.innerHTML = `源 <b>${cntTag}${esc(p.source_human)}</b> (${p.files} 文件) · 预计 <b>${p.total_discs} 张盘</b>（${p.data_discs} 数据 + ${p.parity_discs} 校验）· 暂存约 ${esc(p.est_output_human)}`;
   } catch (e) { box.textContent = "预估失败: " + e.message; }
 }
 
 async function startArchive() {
-  const source_rel = $("sourceRel").value.trim();
-  if (!source_rel) return alert("请先选择源目录或文件");
+  const source_rels = getSelectedSourceList();
+  if (!source_rels.length) return alert("请先选择至少一个源目录或文件");
   const stream_burn = $("chkStreamBurn").checked;
   const dev = getSelectedDevice();
   if (stream_burn) {
@@ -682,7 +806,8 @@ async function startArchive() {
     const res = await api("/api/jobs", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
-        source_rel, job_name: $("jobName").value.trim() || defaultJobName(),
+        source_rel: source_rels[0], source_rels,
+        job_name: $("jobName").value.trim() || defaultJobName(),
         media: $("mediaSel").value, parity_discs: Number($("paritySel").value),
         pack_format: $("packFmt").value, make_iso: $("chkIso").checked,
         use_dvdisaster: $("chkEcc").checked, include_capsule: $("chkCapsule").checked,

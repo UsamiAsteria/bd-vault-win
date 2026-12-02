@@ -28,7 +28,7 @@ if not _IS_FROZEN and str(_APP_DIR) not in sys.path:
 import engine
 import win_platform
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 APP_ROOT = _APP_DIR if _IS_FROZEN else _APP_DIR.parent
 STATE_ROOT = win_platform.resolve_state_root(APP_ROOT)
 CAPSULE_DIR = Path(os.environ.get("BDVAULT_CAPSULE_DIR", str(APP_ROOT / "capsule")))
@@ -758,9 +758,10 @@ class Handler(BaseHTTPRequestHandler):
             body = self._read_json()
 
             if path == "/api/plan":
-                src = engine.resolve_source_path(SOURCE_ROOT, body.get("source_rel", ""))
+                raw_rels = body.get("source_rels") or body.get("source_rel", "")
+                srcs = engine.resolve_source_paths(SOURCE_ROOT, raw_rels)
                 plan = engine.plan_archive(
-                    src,
+                    srcs,
                     media=body.get("media", "bd50"),
                     parity_discs=int(body.get("parity_discs", 2)),
                     use_dvdisaster=bool(body.get("use_dvdisaster", False)),
@@ -775,6 +776,7 @@ class Handler(BaseHTTPRequestHandler):
                 est_output_bytes = data_est + parity_est
                 if bool(body.get("make_iso", False)):
                     est_output_bytes *= 2
+                plan["source_count"] = len(srcs)
                 plan["source_human"] = stats.get("human") or engine.human_bytes(src_bytes)
                 plan["files"] = int(stats.get("files") or 0)
                 plan["est_output_bytes"] = est_output_bytes
@@ -831,8 +833,19 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/jobs":
                 out_root = _get_output_root()
                 out_root.mkdir(parents=True, exist_ok=True)
+                raw_rels = body.get("source_rels") or body.get("source_rel", "")
+                if isinstance(raw_rels, list):
+                    rel_list = [str(x).strip() for x in raw_rels if str(x).strip()]
+                else:
+                    rel_list = [s.strip() for s in re.split(r"[\r\n|]+", str(raw_rels)) if s.strip()]
+                disp_rel = (
+                    rel_list[0]
+                    if len(rel_list) == 1
+                    else (f"{rel_list[0]} 等 {len(rel_list)} 项" if rel_list else "")
+                )
                 cfg = engine.ArchiveConfig(
-                    source_rel=body.get("source_rel", ""),
+                    source_rel=disp_rel,
+                    source_rels=rel_list or None,
                     job_name=body.get("job_name", f"{time.strftime('%Y%m%d')}归档_x/n"),
                     media=body.get("media", "bd50"),
                     parity_discs=int(body.get("parity_discs", 2)),
