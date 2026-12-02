@@ -1,0 +1,26 @@
+# Python cache & bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Runtime state, logs, personal settings & WebView2 user profile
+state/
+webview2_profile*/
+
+# PyInstaller & packaging artifacts
+build/
+dist/
+*.spec
+*_build/
+
+# Legacy/internal scratch files
+nas_orig/
+INTERFACE_CONTRACT.md
+
+# OS & editor metadata
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+*.tmp

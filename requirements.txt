@@ -1,0 +1,5 @@
+# Optional desktop GUI & standalone EXE packaging dependencies
+# (Note: Web server mode `python app/server.py` and CLI `python app/cli.py` use pure Python stdlib with zero third-party packages.)
+pywebview>=6.2.1
+pyinstaller>=6.22.0
+pillow>=10.0.0

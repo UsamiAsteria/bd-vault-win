@@ -1,0 +1,1100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BD-VAULT · Windows 蓝光冷备控制台</title>
+<style>
+  :root {
+    --bg: #000000;
+    --surf: #0a0a0a;
+    --surf2: #111111;
+    --fg: #ffffff;
+    --dim: #888888;
+    --line: #242424;
+    --line-hi: #ffffff;
+    --ok: #5ce08a;
+    --warn: #f0b84c;
+    --err: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+  }
+  html, body { height: 100%; }
+  .wrap { width: 100%; max-width: none; margin: 0; padding: 14px 24px 32px; }
+  .topbar {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 8px 18px; padding-bottom: 10px; border-bottom: 1px solid var(--line-hi); flex-shrink: 0;
+  }
+  .brand-grp { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+  .brand { font-size: 16px; font-weight: 700; letter-spacing: 1.6px; white-space: nowrap; }
+  .brand-sub { color: var(--dim); font-size: 12px; letter-spacing: 0.2px; }
+  .top-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .hud { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .hud b { color: var(--fg); font-weight: 600; }
+  .hud-item { white-space: nowrap; }
+  .tools-bar { display: inline-flex; align-items: center; gap: 8px; padding: 2px 8px; border: 1px solid var(--line); font-size: 12px; }
+  .tool-led { display: inline-flex; align-items: center; gap: 4px; color: var(--dim); white-space: nowrap; }
+  .tool-led .dot { width: 7px; height: 7px; border-radius: 50%; background: #444; display: inline-block; }
+  .tool-led.ok { color: #dddddd; }
+  .tool-led.ok .dot { background: var(--ok); }
+  .tool-led.miss .dot { background: var(--err); }
+  .meta { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .meta b { color: var(--fg); font-weight: 600; }
+  .drivebar {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 6px 14px; padding: 8px 0; border-bottom: 1px solid var(--line); margin-bottom: 16px; flex-shrink: 0;
+  }
+  .drivebar .left, .drivebar .right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .main-grid { display: flex; flex-direction: column; gap: 22px; }
+  .col-mon { order: 1; }
+  .col-arch { order: 2; }
+  .col-new { order: 3; }
+  section { margin-bottom: 0; }
+  .sec-hd {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); flex-shrink: 0;
+  }
+  .sec-hd h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 1px; }
+  .grid2 { display: flex; flex-direction: column; gap: 12px; }
+  .pane-scroll { min-height: 0; }
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: #000000; }
+  ::-webkit-scrollbar-thumb { background: #2a2a2a; }
+  @media (min-width: 1240px) {
+    body { overflow: hidden; }
+    .wrap { height: 100vh; display: flex; flex-direction: column; padding: 12px 24px 14px; overflow: hidden; }
+    .drivebar { margin-bottom: 14px; }
+    .main-grid {
+      flex: 1; min-height: 0; display: grid;
+      grid-template-columns: 0.95fr 1.2fr 1.0fr; gap: 26px; overflow: hidden;
+    }
+    .col-new, .col-arch, .col-mon { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+    .col-new { order: 1; } .col-arch { order: 2; } .col-mon { order: 3; }
+    .col-new > section, .col-arch > section, .col-mon > section { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .col-arch .pane-scroll, .col-new .pane-scroll { flex: 1; overflow-y: auto; padding-right: 4px; }
+    .col-mon #jobsList { flex-shrink: 0; max-height: 44%; overflow-y: auto; }
+    .col-mon pre.log { flex: 1; height: auto !important; min-height: 160px; }
+  }
+  @media (min-width: 960px) and (max-width: 1239px) {
+    .main-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; align-items: start; }
+    .col-arch { order: 1; grid-column: 1; } .col-new { order: 3; grid-column: 1; }
+    .col-mon { order: 2; grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 14px; }
+    pre.log { height: 420px; }
+  }
+  @media (max-width: 720px) {
+    .wrap { padding: 12px 12px 28px; }
+    .topbar { flex-direction: column; align-items: stretch; gap: 6px; padding-bottom: 8px; }
+    .hud { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 12px; }
+    .drivebar { flex-direction: column; align-items: stretch; gap: 6px; margin-bottom: 14px; }
+    .drivebar .right { justify-content: flex-start; }
+    pre.log { height: 150px; }
+  }
+  @media (max-width: 560px) { .col-role { display: none; } th, td { padding: 6px 4px; font-size: 12px; } }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 12px; }
+  .field { flex: 1; min-width: 140px; }
+  label.lbl { display: block; font-size: 12px; color: var(--dim); margin-bottom: 4px; }
+  input[type=text], input[type=number], select {
+    width: 100%; background: #000000; color: #ffffff; border: 1px solid #383838;
+    padding: 7px 10px; font-size: 13px; outline: none;
+  }
+  input:focus, select:focus { border-color: #ffffff; }
+  button {
+    background: transparent; color: #ffffff; border: 1px solid #444444;
+    padding: 6px 12px; font-size: 13px; cursor: pointer;
+  }
+  button:hover { border-color: #ffffff; background: #141414; }
+  button.pri { background: #ffffff; color: #000000; border-color: #ffffff; font-weight: 600; }
+  button.pri:hover { background: #dddddd; }
+  button.ghost { border-color: transparent; color: var(--dim); padding: 4px 8px; }
+  button.ghost:hover { color: #ffffff; background: transparent; border-color: #333333; }
+  button.sm { padding: 3px 9px; font-size: 12px; }
+  button.btn-danger {
+    border-color: #9e2a2b; color: #ff8f8f; background: rgba(158, 42, 43, 0.14); font-weight: 600;
+  }
+  button.btn-danger:hover {
+    border-color: #ff5c5c; color: #ffffff; background: rgba(220, 38, 38, 0.35);
+  }
+  button.btn-danger.armed {
+    border-color: #ff4d4f; color: #ffffff; background: #cf1322;
+    box-shadow: 0 0 0 2px rgba(255, 77, 79, 0.38);
+  }
+  button.btn-danger.armed:hover { background: #e02020; }
+  button.btn-danger:disabled { opacity: 0.6; cursor: wait; }
+  .tag { font-size: 12px; padding: 1px 6px; border: 1px solid #444444; color: #ffffff; display: inline-block; }
+  .tag.inv { background: #ffffff; color: #000000; border-color: #ffffff; font-weight: 600; }
+  .tag.ext { font-size: 11px; border-color: #555555; color: #cccccc; background: #141414; margin-left: 4px; font-family: ui-monospace, Consolas, monospace; }
+  .path-pill { font-size: 11px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+  .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; margin-right: 12px; }
+  .browser { max-height: 220px; overflow-y: auto; border: 1px solid var(--line); }
+  @media (min-width: 1240px) { .browser { max-height: clamp(135px, 23vh, 230px); } }
+  .b-item { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border-bottom: 1px solid #141414; cursor: pointer; font-size: 13px; }
+  .b-item:hover { background: #111111; }
+  .b-item.sel { background: #ffffff; color: #000000; font-weight: 600; }
+  .b-item.sel .meta { color: #333333; }
+  .bar { width: 100%; height: 4px; background: #1e1e1e; margin: 6px 0 8px; }
+  .bar > div { height: 100%; background: #ffffff; width: 0%; transition: width 0.3s; }
+  .item-blk { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  pre.log {
+    background: var(--surf); color: #cccccc; border: 1px solid var(--line);
+    padding: 10px 12px 14px; height: 170px; overflow-y: auto; font-size: 12px;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    white-space: pre-wrap; word-break: break-all; margin: 10px 0 0;
+  }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  th, td { padding: 7px 6px; text-align: left; border-bottom: 1px solid #1a1a1a; vertical-align: middle; }
+  th { color: var(--dim); font-weight: 500; font-size: 12px; }
+  details summary { cursor: pointer; color: var(--dim); font-size: 12px; user-select: none; padding: 4px 0; }
+  details summary:hover { color: #ffffff; }
+  .adv { padding: 10px 0 4px; }
+  .plan { border-left: 2px solid #ffffff; padding: 6px 12px; margin-top: 10px; font-size: 13px; color: #dddddd; }
+  .modal-bg {
+    display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.78);
+    z-index: 100; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    width: 100%; max-width: 540px; background: #0a0a0a; border: 1px solid #ffffff;
+    padding: 16px 18px; max-height: 88vh; overflow-y: auto;
+  }
+  .modal-hd { display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+  .modal-hd h3 { margin: 0; font-size: 14px; letter-spacing: 0.8px; }
+  .root-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #222; margin-bottom: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand-grp">
+      <div class="brand">BD-VAULT · Windows 蓝光冷备控制台</div>
+      <span class="brand-sub">ImgBurn + par2cmdline-turbo / MultiPar + 全盘 SHA256</span>
+    </div>
+    <div class="top-right">
+      <div id="toolsBar" class="tools-bar" title="底层工具探测状态">
+        <span class="tool-led" id="ledImgburn"><i class="dot"></i>ImgBurn</span>
+        <span class="tool-led" id="ledPar2"><i class="dot"></i>par2</span>
+        <span class="tool-led" id="ledTar"><i class="dot"></i>tar</span>
+      </div>
+      <div id="sysInfo" class="hud">连接中...</div>
+      <button class="sm" onclick="openSettingsModal()">+ 添加本地归档目录</button>
+      <button id="abortAllBtn" class="sm btn-danger" onclick="onAbortAllClick()" title="强制终止当前所有刻录、校验、生成及外部工具进程（需二次点击确认）">强制终止一切</button>
+    </div>
+  </div>
+
+  <div class="drivebar">
+    <div class="left">
+      <select id="driveSelect" style="width:auto;min-width:210px;border:none;border-bottom:1px solid #444;padding:4px 2px;" onchange="renderSelectedDrive()">
+        <option value="">扫描蓝光光驱中...</option>
+      </select>
+      <span id="driveSummary" class="meta">扫描光驱中...</span>
+    </div>
+    <div class="right">
+      <span id="burnCfgHint" class="meta"></span>
+      <button class="ghost sm" onclick="refreshDrives()">刷新光驱</button>
+      <button id="openDriveBtn" class="ghost sm" onclick="openSelectedDrive()">打开光盘目录</button>
+      <button class="ghost sm" onclick="ejectSelectedDrive()">弹出托盘</button>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <!-- 任务与实时监控栏 -->
+    <div class="col-mon">
+      <section>
+        <div class="sec-hd">
+          <h2>任务与实时监控</h2>
+          <button class="ghost sm" onclick="refreshJobs()">刷新</button>
+        </div>
+        <div id="jobsList" class="meta">暂无运行中任务</div>
+        <pre id="jobLog" class="log">等待日志输出...</pre>
+      </section>
+    </div>
+
+    <!-- 归档与刻录队列（桌面横屏居中主区） -->
+    <div class="col-arch">
+      <section>
+        <div class="sec-hd">
+          <h2>归档与刻录队列</h2>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button class="ghost sm" onclick="openSettingsModal()">管理归档目录</button>
+            <button class="ghost sm" onclick="refreshArchives()">刷新</button>
+          </div>
+        </div>
+        <div class="pane-scroll"><div id="archivesList" class="meta">正在扫描归档目录...</div></div>
+      </section>
+    </div>
+
+    <!-- 新建归档（桌面横屏左侧） -->
+    <div class="col-new">
+      <section>
+        <div class="sec-hd">
+          <h2>新建归档</h2>
+          <span class="meta">Windows 本机与映射盘只读浏览</span>
+        </div>
+        <div class="pane-scroll"><div class="grid2">
+          <div>
+            <div class="row" style="margin-bottom:8px;">
+              <button class="ghost sm" onclick="goUp()">↑ 上级 / 盘符</button>
+              <span id="curPath" class="meta" style="flex:1;word-break:break-all;">此电脑（盘符列表）</span>
+              <button class="ghost sm" onclick="useCurrentDir()">选中当前目录</button>
+            </div>
+            <div id="browserList" class="browser"></div>
+            <div style="margin-top:10px;">
+              <label class="lbl">已选源路径</label>
+              <input id="sourceRel" type="text" placeholder="点击下方盘符/目录选择，或直接输入如 Z:\档案备份" />
+            </div>
+          </div>
+
+          <div>
+            <div class="row">
+              <div class="field">
+                <label class="lbl">归档名称（单盘自动编号为 yyyymmdd归档_x/n）</label>
+                <input id="jobName" type="text" placeholder="yyyymmdd归档_x/n" />
+              </div>
+              <div class="field" style="max-width:165px;">
+                <label class="lbl">刻录速度</label>
+                <select id="burnSpeed" onchange="renderBurnSummary()">
+                  <option value="6" selected>6x（威宝推荐）</option>
+                  <option value="4">4x（稳妥）</option>
+                  <option value="2">2x（低速）</option>
+                  <option value="0">MAX（光驱最高）</option>
+                </select>
+              </div>
+            </div>
+            <div class="row">
+              <div class="field">
+                <label class="lbl">蓝光盘片规格</label>
+                <select id="mediaSel">
+                  <option value="bd50" selected>50GB BD-R DL (净 44.77 GiB)</option>
+                  <option value="bd25">25GB BD-R SL (净 22.50 GiB)</option>
+                  <option value="bd100">100GB BDXL TL (净 90.94 GiB)</option>
+                  <option value="test50m">测试模式 (50 MiB)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="lbl">容灾校验盘数</label>
+                <select id="paritySel">
+                  <option value="2" selected>2 张（类 RAID-6，允许坏 2 张）</option>
+                  <option value="1">1 张（类 RAID-5，允许坏 1 张）</option>
+                  <option value="3">3 张（允许坏 3 张）</option>
+                </select>
+              </div>
+            </div>
+            <div class="row" style="margin-bottom:8px;">
+              <label class="chk"><input id="chkStreamBurn" type="checkbox" checked onchange="updateStartBtn()" />边生成边写入</label>
+              <label class="chk"><input id="chkNoSpare" type="checkbox" checked onchange="renderBurnSummary()" />关闭硬件 Spare Area（6x 全速）</label>
+              <label class="chk"><input id="chkBurnVerify" type="checkbox" checked onchange="renderBurnSummary()" />刻后全盘 SHA256 校验（读取光盘逐文件比对）</label>
+            </div>
+
+            <details style="margin-bottom:14px;">
+              <summary>高级选项（格式 · 护甲 · 弹盘 · 连刻）</summary>
+              <div class="adv">
+                <div class="row">
+                  <div class="field" style="max-width:220px;">
+                    <label class="lbl">打包格式</label>
+                    <select id="packFmt">
+                      <option value="tar" selected>POSIX tar 仅存储（推荐）</option>
+                      <option value="7z">7z -mx=0 仅存储</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="row" style="margin-bottom:4px;">
+                  <label class="chk"><input id="chkCapsule" type="checkbox" checked />随盘附带离线恢复工具</label>
+                  <label class="chk"><input id="chkIso" type="checkbox" />预生成并保留 ISO</label>
+                  <label class="chk"><input id="chkEcc" type="checkbox" />叠加 RS03 护甲（占 ~17% 空间）</label>
+                  <label class="chk"><input id="chkBurnEject" type="checkbox" onchange="renderBurnSummary()" />刻完自动弹盘</label>
+                  <label class="chk"><input id="chkAutoNext" type="checkbox" checked />换盘自动连刻</label>
+                </div>
+              </div>
+            </details>
+
+            <div class="row" style="margin-bottom:0;">
+              <button onclick="calcPlan()">预估盘数</button>
+              <button id="startBtn" class="pri" onclick="startArchive()">开始边生成边刻录</button>
+            </div>
+            <div id="planBox" class="plan" style="display:none;"></div>
+          </div>
+        </div></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- 归档目录与输出配置弹窗 -->
+<div id="settingsModal" class="modal-bg" onclick="if(event.target===this)closeModal('settingsModal')">
+  <div class="modal">
+    <div class="modal-hd">
+      <h3>本地归档目录与默认输出配置</h3>
+      <button class="ghost sm" onclick="closeModal('settingsModal')">×</button>
+    </div>
+    <div style="margin-bottom:14px;">
+      <label class="lbl">新建归档默认输出目录（output_root）</label>
+      <div class="row" style="margin-bottom:0;">
+        <input id="setOutputRoot" type="text" style="flex:1;" placeholder="如 C:\bd-vault-output" />
+        <button class="pri sm" onclick="saveOutputRoot()">保存</button>
+      </div>
+    </div>
+    <div style="margin-bottom:12px;">
+      <label class="lbl">添加已存在的本地/映射盘归档目录（支持含 bdvault_meta.json 的目录或父目录）</label>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="newArchiveRoot" type="text" style="flex:1;" placeholder="例如 D:\BD_Archives 或 E:\冷备归档" />
+        <button class="pri sm" onclick="addArchiveRoot()">添加纳管</button>
+      </div>
+      <div id="rootsList" class="meta">加载中...</div>
+    </div>
+    <div class="meta">说明：同名归档自动优先使用本地固定盘（D:/C:）而非网络映射盘（Z:）。</div>
+  </div>
+</div>
+
+<!-- 绑定外部盘位目录弹窗 -->
+<div id="linkDiscModal" class="modal-bg" onclick="if(event.target===this)closeModal('linkDiscModal')">
+  <div class="modal">
+    <div class="modal-hd">
+      <h3>绑定外挂盘位目录 · <span id="linkDiscJob"></span></h3>
+      <button class="ghost sm" onclick="closeModal('linkDiscModal')">×</button>
+    </div>
+    <div class="row">
+      <div class="field" style="max-width:160px;">
+        <label class="lbl">盘位标识</label>
+        <input id="linkDiscLabel" type="text" placeholder="如 DISC_P01" />
+      </div>
+      <div class="field">
+        <label class="lbl">外部目录绝对路径</label>
+        <input id="linkDiscDir" type="text" placeholder="如 D:\PAR2_Out\DISC_P01" />
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button class="sm" onclick="closeModal('linkDiscModal')">取消</button>
+      <button class="pri sm" onclick="submitLinkDisc()">保存绑定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 灾备毁盘演练弹窗 -->
+<div id="drillModal" class="modal-bg" onclick="if(event.target===this)closeModal('drillModal')">
+  <div class="modal">
+    <div class="modal-hd">
+      <h3>灾备毁盘恢复演练 · <span id="drillJobName"></span></h3>
+      <button class="ghost sm" onclick="closeModal('drillModal')">×</button>
+    </div>
+    <div class="meta" style="margin-bottom:8px;">选择或输入要模拟彻底损毁的数据盘（仅在临时沙箱演练，不改动原归档文件）：</div>
+    <div id="drillDiscChecks" class="row" style="margin-bottom:10px;"></div>
+    <div style="margin-bottom:12px;">
+      <label class="lbl">手动指定损毁盘位（逗号分隔）</label>
+      <input id="drillCustomInput" type="text" placeholder="DISC_D01 或 DISC_D01,DISC_D02" />
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button class="sm" onclick="closeModal('drillModal')">取消</button>
+      <button class="pri sm" onclick="submitDrill()">开始毁盘演练</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let curBrowsePath = "";
+let curBrowseParent = "";
+let selectedJobId = null;
+let cachedDrives = [];
+let cachedArchives = [];
+let lastSysInfo = null;
+let liveBurnMetric = "待机";
+let cachedDiscBytes = {};
+let dismissedJobIds = new Set(JSON.parse(localStorage.getItem("bdv_dismissed_jobs") || "[]"));
+let activeLinkJob = "";
+let activeDrillJob = "";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+  return data;
+}
+
+function closeModal(id) { $(id).classList.remove("open"); }
+function getSelectedDevice() { return $("driveSelect").value || ""; }
+function speedLabel(val) { return Number(val) === 0 ? "MAX" : `${val}x`; }
+function updateStartBtn() {
+  $("startBtn").textContent = $("chkStreamBurn").checked ? "开始边生成边刻录" : "开始仅生成归档";
+}
+function renderBurnSummary() {
+  const spd = speedLabel($("burnSpeed").value);
+  const spare = $("chkNoSpare").checked ? "关Spare(6x全速)" : "留Spare";
+  const ver = $("chkBurnVerify").checked ? "全盘SHA256校验" : "跳过校验";
+  $("burnCfgHint").innerHTML = `刻录预设 <b>${esc(spd)} · ${spare} · ${ver}</b>`;
+}
+function defaultJobName() {
+  const d = new Date();
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}归档_x/n`;
+}
+
+function renderToolLeds(tools) {
+  if (!tools) return;
+  const setLed = (id, path, label) => {
+    const el = $(id);
+    if (!el) return;
+    el.className = "tool-led " + (path ? "ok" : "miss");
+    el.title = path ? `${label} 就绪: ${path}` : `${label} 未检测到`;
+  };
+  setLed("ledImgburn", tools.imgburn, "ImgBurn");
+  setLed("ledPar2", tools.par2 || tools.par2j64, "par2 / MultiPar");
+  setLed("ledTar", tools.tar, "tar");
+}
+
+function renderSysInfo() {
+  if (!lastSysInfo) return;
+  const d = lastSysInfo;
+  renderToolLeds(d.tools);
+  const mem = d.mem_total_human ? `<span class="hud-item">内存 <b>${esc(d.mem_used_human)} / ${esc(d.mem_total_human)}</b></span>` : "";
+  $("sysInfo").innerHTML = `<span class="hud-item">CPU <b>${d.cpu_count}核</b></span>${mem}`
+    + `<span class="hud-item">输出盘余 <b>${esc(d.disk_free_human)} / ${esc(d.disk_total_human)}</b></span>`
+    + `<span class="hud-item">刻盘 <b>${esc(liveBurnMetric)}</b></span>`;
+}
+
+function parseBurnMetric(job, logText) {
+  if (!job || job.status !== "running") return "待机";
+  const lines = (logText || "").split("\n");
+  const now = new Date();
+  const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+  const isFresh = (sec) => {
+    let diff = nowSec - sec;
+    if (diff < -43200) diff += 86400;
+    if (diff > 43200) diff -= 86400;
+    return Math.abs(diff) <= 90;
+  };
+  const bsRaw = job.burn_status || "";
+  const bs = bsRaw.toLowerCase();
+  const active = (job.kind === "burn") || bs.includes("burn") || bs.includes("刻录") || bs.includes("verify") || bs.includes("校验") || job.stage === "verifying";
+  if (active && (job.stage === "verifying" || bs.includes("verify") || bsRaw.includes("校验"))) {
+    const mSpd = bsRaw.match(/(\d+(?:\.\d+)?)\s*MB\/s\s*@(\d+(?:\.\d+)?)x/i);
+    const pNum = Number(job.progress || 0);
+    if (mSpd) {
+      const pctS = pNum > 0 ? ` · ${pNum.toFixed(1)}%` : "";
+      return `读盘 ${parseFloat(mSpd[1]).toFixed(2)} MB/s (${parseFloat(mSpd[2]).toFixed(2)}x${pctS})`;
+    }
+    for (let i = lines.length - 1; i >= Math.max(0, lines.length - 20); i--) {
+      const mvx = lines[i].match(/\[VERIFY\]\s*(\d+(?:\.\d+)?)%\s*done\s*@(\d+(?:\.\d+)?)x\s*\((\d+(?:\.\d+)?)\s*MB\/s\)/i);
+      if (mvx) {
+        return `读盘 ${parseFloat(mvx[3]).toFixed(2)} MB/s (${parseFloat(mvx[2]).toFixed(2)}x · ${parseFloat(mvx[1]).toFixed(1)}%)`;
+      }
+    }
+    const mBs = bsRaw.match(/(\d+(?:\.\d+)?)%/);
+    if (mBs) return `SHA256 校验 (${parseFloat(mBs[1]).toFixed(1)}%)`;
+    return pNum > 0 ? `SHA256 校验 (${pNum.toFixed(1)}%)` : "SHA256 校验中...";
+  }
+  for (let i = lines.length - 1; i >= Math.max(0, lines.length - 30); i--) {
+    const mx = lines[i].match(/^\[(\d{2}):(\d{2}):(\d{2})\].*?(?:(\d+(?:\.\d+)?)%\s*done\s*)?@(\d+(?:\.\d+)?)x/i);
+    if (mx && (active || isFresh(Number(mx[1]) * 3600 + Number(mx[2]) * 60 + Number(mx[3])))) {
+      const x = parseFloat(mx[5]);
+      const pctTxt = mx[4] ? ` · ${parseFloat(mx[4]).toFixed(1)}%` : "";
+      return `${(x * 4.495).toFixed(2)} MB/s (${x.toFixed(2)}x${pctTxt})`;
+    }
+  }
+  const mLbl = (job.burn_status || job.title || "").match(/DISC_[DP]\d+/);
+  const totalBytes = (mLbl && cachedDiscBytes[mLbl[0]]) || (44.8 * 1024 * 1024 * 1024);
+  const pts = [];
+  for (let i = lines.length - 1; i >= 0 && pts.length < 40; i--) {
+    const mp = lines[i].match(/^\[(\d{2}):(\d{2}):(\d{2})\].*?(\d+(?:\.\d+)?)%\s*done/i);
+    if (mp) pts.push({sec: Number(mp[1]) * 3600 + Number(mp[2]) * 60 + Number(mp[3]), pct: parseFloat(mp[4])});
+  }
+  if (pts.length >= 2 && (active || isFresh(pts[0].sec))) {
+    const pNew = pts[0];
+    let pOld = pts[pts.length - 1];
+    for (const p of pts) {
+      let dt = pNew.sec - p.sec; if (dt < 0) dt += 86400;
+      if (dt >= 20) { pOld = p; break; }
+    }
+    let dt = pNew.sec - pOld.sec; if (dt < 0) dt += 86400;
+    const dp = pNew.pct - pOld.pct;
+    if (dt >= 3 && dp > 0) {
+      const mbps = ((dp / 100.0) * totalBytes) / (1000 * 1000) / dt;
+      return `${mbps.toFixed(2)} MB/s (${(mbps / 4.495).toFixed(2)}x · ${pNew.pct.toFixed(2)}%)`;
+    }
+    return `刻录中 (${pNew.pct.toFixed(2)}%)`;
+  }
+  return active ? "测速中..." : "待机";
+}
+
+function parsePar2Progress(logText) {
+  const lines = (logText || "").split("\n");
+  let phase = "扫描";
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const low = lines[i].toLowerCase();
+    if (low.includes("processing") || low.includes("computing") || low.includes("writing") || low.includes("creating")) { phase = "编码"; break; }
+    if (low.includes("opening:") || low.includes("loading")) { phase = "扫描"; break; }
+  }
+  for (let i = lines.length - 1; i >= Math.max(0, lines.length - 25); i--) {
+    const m = lines[i].match(/(\d+(?:\.\d+)?)%\s*$/);
+    if (m) return { phase, pct: Math.min(100, parseFloat(m[1])) };
+  }
+  return null;
+}
+
+async function loadInfo() {
+  try { lastSysInfo = await api("/api/info"); renderSysInfo(); }
+  catch (e) { $("sysInfo").textContent = "连接异常: " + e.message; }
+}
+
+async function refreshDrives() {
+  try {
+    const d = await api("/api/drives");
+    cachedDrives = d.drives || [];
+    const sel = $("driveSelect"), prev = sel.value;
+    if (!cachedDrives.length) {
+      sel.innerHTML = '<option value="">未检测到蓝光光驱</option>';
+      $("driveSummary").innerHTML = '<span class="tag">无光驱</span> 请检查 USB 蓝光刻录机连接';
+      return;
+    }
+    sel.innerHTML = cachedDrives.map(drv =>
+      `<option value="${esc(drv.device)}">${esc(drv.model || "蓝光光驱")} (${esc(drv.device)})</option>`
+    ).join("");
+    if (prev && cachedDrives.some(x => x.device === prev)) sel.value = prev;
+    renderSelectedDrive();
+  } catch (e) { $("driveSummary").textContent = "光驱扫描失败: " + e.message; }
+}
+
+function renderSelectedDrive() {
+  const drv = cachedDrives.find(x => x.device === getSelectedDevice());
+  if (!drv) { $("driveSummary").textContent = "未检测到蓝光光驱"; return; }
+  const mTxt = drv.mounted && drv.mount_label ? ` · 卷标 ${esc(drv.mount_label)}` : "";
+  if (drv.disc_status === "burning" || drv.disc_status === "verifying") {
+    const isVer = drv.disc_status === "verifying";
+    const tagTxt = isVer ? "读盘校验" : "刻录中";
+    const t = drv.telemetry;
+    if (t) {
+      const spd = t.mbps > 0 ? `<b>${t.mbps.toFixed(2)} MB/s (${t.mult.toFixed(2)}x)</b>` : "测速中...";
+      const eta = t.eta_min != null ? ` · 剩余 ${t.eta_min.toFixed(1)} min` : "";
+      $("driveSummary").innerHTML = `<span class="tag inv">${tagTxt}</span> <b>${esc(t.label)}</b> · <b>${t.pct.toFixed(1)}%</b> (${t.gib.toFixed(2)}/${t.total_gib.toFixed(2)} GiB, ${esc(t.layer)}) · ${spd}${eta}`;
+    } else {
+      $("driveSummary").innerHTML = `<span class="tag inv">${tagTxt}</span> ${isVer ? "全盘 SHA256 读盘校验中" : "ImgBurn 独占写入中"}${mTxt}`;
+    }
+    return;
+  }
+  if (!drv.has_media) {
+    $("driveSummary").innerHTML = `<span class="tag">无光盘</span> 请放入蓝光光盘并合上托盘`;
+    return;
+  }
+  const badge = drv.is_blank ? `<span class="tag inv">空白可刻</span>` : `<span class="tag">${esc(drv.disc_status)}</span>`;
+  $("driveSummary").innerHTML = `${badge} ${esc(drv.media_type)} · 可用 <b>${esc(drv.free_human)}</b>${mTxt}`;
+}
+
+async function openSelectedDrive() {
+  const dev = getSelectedDevice();
+  if (!dev) return alert("未检测到蓝光光驱");
+  try {
+    await api("/api/drives/open", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({device: dev})
+    });
+  } catch (e) { alert("打开光盘目录失败: " + e.message); }
+}
+
+async function ejectSelectedDrive() {
+  const dev = getSelectedDevice();
+  if (!dev) return alert("未检测到蓝光光驱");
+  try {
+    await api("/api/drives/eject", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({device: dev})
+    });
+    setTimeout(refreshDrives, 1500);
+  } catch (e) { alert("弹盘失败: " + e.message); }
+}
+
+async function browse(rel) {
+  curBrowsePath = rel || "";
+  $("curPath").textContent = curBrowsePath ? curBrowsePath : "此电脑（盘符列表）";
+  try {
+    const d = await api("/api/browse?path=" + encodeURIComponent(curBrowsePath));
+    curBrowsePath = d.path || "";
+    curBrowseParent = d.parent || "";
+    $("curPath").textContent = curBrowsePath ? curBrowsePath : "此电脑（盘符列表）";
+    const el = $("browserList");
+    if (!d.entries || !d.entries.length) { el.innerHTML = '<div class="b-item meta">（空目录）</div>'; return; }
+    el.innerHTML = d.entries.map(item => {
+      const selCls = ($("sourceRel").value === item.rel) ? " sel" : "";
+      const isDriveRoot = /^[A-Za-z]:\\?$/.test(item.rel || "");
+      const prefix = isDriveRoot ? "[盘符] " : (item.is_dir ? "[目录] " : "");
+      return `<div class="b-item${selCls}" data-rel="${esc(item.rel)}" data-dir="${item.is_dir ? 1 : 0}"
+        onclick="onPickItem(this)" ondblclick="onDblItem(this)">
+        <span>${prefix}${esc(item.name)}</span><span class="meta">${esc(item.size_human)}</span></div>`;
+    }).join("");
+  } catch (e) { $("browserList").innerHTML = `<div class="b-item">读取失败: ${esc(e.message)}</div>`; }
+}
+
+function onPickItem(el) {
+  $("sourceRel").value = el.dataset.rel;
+  document.querySelectorAll(".b-item.sel").forEach(x => x.classList.remove("sel"));
+  el.classList.add("sel");
+  if (!$("jobName").value.trim()) $("jobName").value = defaultJobName();
+}
+function onDblItem(el) { if (el.dataset.dir === "1") browse(el.dataset.rel); }
+function goUp() {
+  if (!curBrowsePath) return browse("");
+  if (curBrowseParent !== curBrowsePath) return browse(curBrowseParent);
+  const norm = curBrowsePath.replace(/\//g, "\\");
+  if (/^[A-Za-z]:\\?$/.test(norm)) return browse("");
+  const trimmed = norm.replace(/\\+$/, "");
+  const idx = trimmed.lastIndexOf("\\");
+  if (idx < 0) return browse("");
+  const up = trimmed.slice(0, idx);
+  browse(/^[A-Za-z]:$/.test(up) ? (up + "\\") : up);
+}
+function useCurrentDir() {
+  if (!curBrowsePath) return alert("请先双击进入某个盘符或子目录");
+  $("sourceRel").value = curBrowsePath;
+  if (!$("jobName").value.trim()) $("jobName").value = defaultJobName();
+}
+
+async function calcPlan() {
+  const source_rel = $("sourceRel").value.trim();
+  if (!source_rel) return alert("请先选择源目录或文件");
+  const box = $("planBox"); box.style.display = "block"; box.textContent = "统计中...";
+  try {
+    const p = await api("/api/plan", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        source_rel, media: $("mediaSel").value,
+        parity_discs: Number($("paritySel").value),
+        make_iso: $("chkIso").checked, use_dvdisaster: $("chkEcc").checked
+      })
+    });
+    box.innerHTML = `源 <b>${esc(p.source_human)}</b> (${p.files} 文件) · 预计 <b>${p.total_discs} 张盘</b>（${p.data_discs} 数据 + ${p.parity_discs} 校验）· 暂存约 ${esc(p.est_output_human)}`;
+  } catch (e) { box.textContent = "预估失败: " + e.message; }
+}
+
+async function startArchive() {
+  const source_rel = $("sourceRel").value.trim();
+  if (!source_rel) return alert("请先选择源目录或文件");
+  const stream_burn = $("chkStreamBurn").checked;
+  const dev = getSelectedDevice();
+  if (stream_burn) {
+    if (!dev) return alert("未检测到蓝光光驱，请先连接刻录机或取消勾选「边生成边写入」");
+    const spd = speedLabel($("burnSpeed").value);
+    if (!confirm(`即将以「边生成边写入」启动，第 1 张盘打包满后将自动刻录至 ${dev}（${spd}），确认开始？`)) return;
+  }
+  try {
+    const res = await api("/api/jobs", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        source_rel, job_name: $("jobName").value.trim() || defaultJobName(),
+        media: $("mediaSel").value, parity_discs: Number($("paritySel").value),
+        pack_format: $("packFmt").value, make_iso: $("chkIso").checked,
+        use_dvdisaster: $("chkEcc").checked, include_capsule: $("chkCapsule").checked,
+        stream_burn, burn_device: dev || "E:",
+        burn_speed: Number($("burnSpeed").value),
+        burn_verify: $("chkBurnVerify").checked, burn_eject: $("chkBurnEject").checked,
+        burn_disable_spare: $("chkNoSpare").checked, burn_auto_next: $("chkAutoNext").checked
+      })
+    });
+    selectedJobId = res.job.id; refreshJobs(); refreshArchives();
+  } catch (e) { alert("启动失败: " + e.message); }
+}
+
+function dismissJob(jobId) {
+  dismissedJobIds.add(jobId);
+  try { localStorage.setItem("bdv_dismissed_jobs", JSON.stringify([...dismissedJobIds])); } catch (e) {}
+  if (selectedJobId === jobId) { selectedJobId = null; $("jobLog").textContent = "等待日志输出..."; }
+  fetch(`/api/jobs/${encodeURIComponent(jobId)}/dismiss`, {method: "POST"}).catch(() => {});
+  refreshJobs();
+}
+
+async function stopAutoburn(jobId) {
+  try { await api(`/api/jobs/${encodeURIComponent(jobId)}/stop-autoburn`, {method: "POST"}); refreshJobs(); }
+  catch (e) { alert("停止失败: " + e.message); }
+}
+
+let cachedPar2State = {};
+
+async function refreshJobs() {
+  try {
+    const d = await api("/api/jobs");
+    const jobs = (d.jobs || []).filter(j => !dismissedJobIds.has(j.id));
+    if (!jobs.length) {
+      $("jobsList").textContent = "暂无运行中任务";
+      liveBurnMetric = "待机"; renderSysInfo(); return;
+    }
+    if (!selectedJobId || !jobs.some(j => j.id === selectedJobId)) selectedJobId = jobs[0].id;
+    const activeBurnJob = jobs.find(j => j.status === "running" && (j.kind === "burn" || j.stream_burn));
+    const activePar2Job = jobs.find(j => j.status === "running" && (j.kind === "par2" || j.stage === "par2"));
+    const fetchIds = new Set([selectedJobId]);
+    if (activeBurnJob) fetchIds.add(activeBurnJob.id);
+    if (activePar2Job) fetchIds.add(activePar2Job.id);
+    const details = {};
+    await Promise.all([...fetchIds].map(async id => {
+      try { details[id] = await api(`/api/jobs/${encodeURIComponent(id)}`); } catch (e) {}
+    }));
+    if (activePar2Job && details[activePar2Job.id]) {
+      const p = parsePar2Progress(details[activePar2Job.id].log);
+      if (p) cachedPar2State[activePar2Job.id] = p;
+    }
+    if (activeBurnJob && details[activeBurnJob.id]) {
+      liveBurnMetric = parseBurnMetric(details[activeBurnJob.id].job, details[activeBurnJob.id].log);
+    } else if (details[selectedJobId]) {
+      liveBurnMetric = parseBurnMetric(details[selectedJobId].job, details[selectedJobId].log);
+    } else {
+      liveBurnMetric = "待机";
+    }
+    renderSysInfo();
+    renderJobsDom(jobs, details);
+  } catch (e) {}
+}
+
+function renderJobsDom(jobs, details) {
+  $("jobsList").innerHTML = jobs.slice(0, 8).map(j => {
+    const stopBtn = (j.status === "running" && j.stream_burn && !j.autoburn_stopped)
+      ? `<button class="sm" data-jid="${esc(j.id)}" onclick="event.stopPropagation();stopAutoburn(this.dataset.jid)">停止连刻</button>`
+      : ((j.status === "running" && (j.kind === "verify" || j.stage === "verifying"))
+        ? `<button class="sm" data-jid="${esc(j.id)}" onclick="event.stopPropagation();stopVerifyJob(this.dataset.jid)">暂停校验</button>` : "");
+    const closeBtn = (j.status !== "running")
+      ? `<button class="ghost sm" title="关闭" data-jid="${esc(j.id)}" onclick="event.stopPropagation();dismissJob(this.dataset.jid)">×</button>` : "";
+    const mainLbl = j.kind === "burn" ? "刻盘" : (j.kind === "verify" ? "校验" : (j.kind === "drill" ? "演练" : "生成"));
+    let dispStage = j.stage === "verifying" ? "SHA256 校验" : j.stage;
+    let dispPct = Math.min(100, j.progress || 0);
+    if (j.status === "running" && (j.kind === "par2" || j.stage === "par2") && cachedPar2State[j.id]) {
+      dispStage = `PAR2 ${cachedPar2State[j.id].phase}`;
+      dispPct = cachedPar2State[j.id].pct;
+    }
+    let burnBar = "";
+    if (j.stream_burn || j.burn_status) {
+      const bs = j.burn_status || "等待第 1 张盘就绪";
+      const m = bs.match(/(\d+(?:\.\d+)?)%/);
+      const bPct = m ? Math.min(100, parseFloat(m[1])) : (bs.includes("刻录并处理完成") ? 100 : 0);
+      burnBar = `<div class="meta">刻盘 · <b>${esc(bs)}</b></div><div class="bar"><div style="width:${bPct}%"></div></div>`;
+    }
+    const err = j.error ? `<div class="meta" style="color:#ff8f8f;">错误: ${esc(j.error)}</div>` : "";
+    const mark = j.id === selectedJobId ? "▸ " : "";
+    return `<div class="item-blk" style="cursor:pointer;" data-jid="${esc(j.id)}" onclick="selectJob(this.dataset.jid)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+        <div><span class="tag ${j.status === 'running' ? 'inv' : ''}">${esc(j.status.toUpperCase())}</span>
+          <span style="margin-left:6px;font-weight:600;">${mark}${esc(j.title)}</span></div>
+        <div style="display:flex;gap:6px;align-items:center;">${stopBtn}${closeBtn}</div>
+      </div>
+      <div class="meta">${mainLbl} · <b>${esc(dispStage)} ${dispPct.toFixed(1)}%</b></div>
+      <div class="bar"><div style="width:${dispPct}%"></div></div>
+      ${burnBar}${err}</div>`;
+  }).join("");
+
+  if (selectedJobId && details[selectedJobId]) {
+    const pre = $("jobLog");
+    const atBottom = (pre.scrollHeight - pre.scrollTop - pre.clientHeight) < 40;
+    pre.textContent = details[selectedJobId].log || "等待日志输出...";
+    if (atBottom) pre.scrollTop = pre.scrollHeight;
+  }
+}
+
+function selectJob(id) { selectedJobId = id; refreshJobs(); }
+
+async function stopVerifyJob(id) {
+  if (!confirm("确认暂停当前光盘 SHA256 校验？已校验通过的文件进度已自动落盘保存，后续可断点续验。")) return;
+  try {
+    await api(`/api/jobs/${encodeURIComponent(id)}/stop`, {method: "POST"});
+    refreshJobs(); refreshDrives();
+  } catch (e) { alert("暂停失败: " + e.message); }
+}
+
+let abortArmTimer = null;
+let abortArmLeft = 0;
+
+function resetAbortBtn(label) {
+  if (abortArmTimer) { clearInterval(abortArmTimer); abortArmTimer = null; }
+  abortArmLeft = 0;
+  const btn = $("abortAllBtn");
+  if (!btn) return;
+  btn.classList.remove("armed");
+  btn.disabled = false;
+  btn.textContent = label || "强制终止一切";
+}
+
+async function onAbortAllClick() {
+  const btn = $("abortAllBtn");
+  if (!btn || btn.disabled) return;
+  if (abortArmLeft <= 0) {
+    abortArmLeft = 5;
+    btn.classList.add("armed");
+    btn.textContent = `再次点击确认终止 (${abortArmLeft}s)`;
+    abortArmTimer = setInterval(() => {
+      abortArmLeft -= 1;
+      if (abortArmLeft <= 0) {
+        resetAbortBtn();
+      } else {
+        btn.textContent = `再次点击确认终止 (${abortArmLeft}s)`;
+      }
+    }, 1000);
+    return;
+  }
+  if (abortArmTimer) { clearInterval(abortArmTimer); abortArmTimer = null; }
+  abortArmLeft = 0;
+  btn.disabled = true;
+  btn.textContent = "正在强制终止...";
+  try {
+    const res = await api("/api/abort-all", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    const imgs = (res.killed_images || []).join(", ");
+    const pids = (res.killed_pids || []).length;
+    const summary = `已终止 ${res.stopped_jobs || 0} 个任务` + (imgs ? ` · 结束 ${imgs}` : (pids ? ` · 结束 ${pids} 个子进程` : ""));
+    resetAbortBtn("已全部终止");
+    setTimeout(() => { if (abortArmLeft <= 0) resetAbortBtn(); }, 2500);
+    refreshJobs(); refreshDrives(); refreshArchives();
+    $("jobLog").textContent = `[强制终止完成] ${summary}\n` + ($("jobLog").textContent || "");
+  } catch (e) {
+    resetAbortBtn();
+    alert("强制终止失败: " + e.message);
+  }
+}
+
+async function toggleDiscBurned(jobName, discLabel, burned) {
+  try {
+    await api(`/api/archives/${encodeURIComponent(jobName)}/mark-disc`, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({disc_label: discLabel, burned: !!burned})
+    });
+    refreshArchives();
+  } catch (e) {
+    alert("更新已刻录状态失败: " + e.message);
+    refreshArchives();
+  }
+}
+
+async function verifyOneDisc(jobName, discLabel) {
+  const dev = getSelectedDevice();
+  if (!dev) return alert("未检测到蓝光光驱，请先连接光驱并点击「刷新光驱」");
+  if (!confirm(`确认对当前插入 ${dev} 的光盘执行全盘 SHA256 校验（对照 ${jobName} / ${discLabel}）？\n已校验通过的文件支持断点续验，100% 通过后将自动落盘标记「已刻·已校」。`)) return;
+  try {
+    const res = await api(`/api/archives/${encodeURIComponent(jobName)}/verify-disc`, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({disc_label: discLabel, device: dev, resume: true})
+    });
+    selectedJobId = res.job.id; refreshJobs(); refreshDrives();
+  } catch (e) { alert("启动光盘校验失败: " + e.message); }
+}
+
+async function burnOneDisc(jobName, discLabel) {
+  const dev = getSelectedDevice();
+  if (!dev) return alert("未检测到蓝光光驱，请先连接光驱并点击「刷新光驱」");
+  const spdVal = Number($("burnSpeed").value);
+  const spdTxt = speedLabel(spdVal);
+  const spareTxt = $("chkNoSpare").checked ? "关闭 Spare Area" : "保留 Spare Area";
+  const verTxt = $("chkBurnVerify").checked ? "刻后全盘 SHA256 校验" : "跳过校验";
+  if (!confirm(`确认将 ${jobName} / ${discLabel} 烧录到 ${dev}？\n配置：${spdTxt} · ${spareTxt} · ${verTxt}`)) return;
+  try {
+    const res = await api(`/api/archives/${encodeURIComponent(jobName)}/burn`, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        disc_label: discLabel, device: dev, speed: spdVal,
+        verify: $("chkBurnVerify").checked, auto_eject: $("chkBurnEject").checked,
+        disable_spare: $("chkNoSpare").checked
+      })
+    });
+    selectedJobId = res.job.id; refreshJobs();
+  } catch (e) { alert("启动刻录失败: " + e.message); }
+}
+
+async function finishPar2(jobName) {
+  if (!confirm(`复用「${jobName}」现成数据盘补算 PAR2 校验盘（建议数据盘全部刻完后执行），确认开始？`)) return;
+  try {
+    const res = await api(`/api/archives/${encodeURIComponent(jobName)}/finish-par2`, {method: "POST"});
+    selectedJobId = res.job.id; refreshJobs();
+  } catch (e) { alert("启动补算失败: " + e.message); }
+}
+
+async function verifyArchive(jobName) {
+  try {
+    const res = await api(`/api/archives/${encodeURIComponent(jobName)}/verify`, {method: "POST"});
+    selectedJobId = res.job.id; refreshJobs();
+  } catch (e) { alert("启动校验失败: " + e.message); }
+}
+
+async function refreshArchives() {
+  try {
+    const d = await api("/api/archives");
+    const list = d.archives || [];
+    cachedArchives = list;
+    list.forEach(a => (a.discs || []).forEach(x => { if (x.label && x.total_bytes) cachedDiscBytes[x.label] = x.total_bytes; }));
+    if (!list.length) {
+      $("archivesList").innerHTML = '暂无已发现归档，可点击上方「+ 添加本地归档目录」纳管已有归档';
+      return;
+    }
+    $("archivesList").innerHTML = list.map(a => {
+      const discs = a.discs || [];
+      const burnedCnt = discs.filter(x => x.burned).length;
+      const nextDisc = discs.find(x => !x.burned);
+      const hasParity = discs.some(x => x.role === "parity");
+      const nextBtn = nextDisc
+        ? `<button class="pri sm" data-job="${esc(a.job_name)}" data-disc="${esc(nextDisc.label)}" onclick="burnOneDisc(this.dataset.job,this.dataset.disc)">烧录下一张 (${esc(nextDisc.display_name || nextDisc.label)})</button>`
+        : `<span class="tag inv">全部已刻</span>`;
+      const par2Btn = (!hasParity && discs.length > 0)
+        ? `<button class="sm" data-job="${esc(a.job_name)}" onclick="finishPar2(this.dataset.job)">补算 PAR2</button>` : "";
+      const dirBadge = a.archive_dir ? `<div class="path-pill">本地路径: ${esc(a.archive_dir)}</div>` : "";
+      const rows = discs.map(x => {
+        const stTag = x.burned
+          ? `<span class="tag inv">${x.verified ? "已刻·已校" : "已刻"}</span> <span class="meta">${esc(x.burned_at || "")}</span>`
+          : `<span class="meta">待刻</span>`;
+        const st = `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <input type="checkbox" style="width:15px;height:15px;accent-color:#4ade80;cursor:pointer;" title="手动切换已刻录状态" ${x.burned ? "checked" : ""}
+            data-job="${esc(a.job_name)}" data-disc="${esc(x.label)}"
+            onchange="toggleDiscBurned(this.dataset.job,this.dataset.disc,this.checked)" />
+          ${stTag}
+        </div>`;
+        const disp = x.display_name ? `<b>${esc(x.display_name)}</b> <span class="meta">${esc(x.label)}</span>` : `<b>${esc(x.label)}</b>`;
+        const extBadge = x.custom_dir
+          ? `<div style="margin-top:2px;"><span class="tag ext" title="外挂盘位目录: ${esc(x.custom_dir)}">外挂 · ${esc(x.custom_dir)}</span></div>`
+          : "";
+        return `<tr>
+          <td>${disp}${extBadge}</td>
+          <td class="meta col-role">${x.role === "parity" ? "校验盘" : "数据盘"}</td>
+          <td class="meta">${esc(x.total_human || "")}${x.iso_human ? " / ISO " + esc(x.iso_human) : ""}</td>
+          <td>${st}</td>
+          <td style="text-align:right;white-space:nowrap;">
+            <button class="ghost sm" data-job="${esc(a.job_name)}" data-disc="${esc(x.label)}" data-next="${x.burned ? "0" : "1"}"
+              onclick="toggleDiscBurned(this.dataset.job,this.dataset.disc,this.dataset.next==='1')">${x.burned ? "取消已刻" : "标为已刻"}</button>
+            <button class="ghost sm" data-job="${esc(a.job_name)}" data-disc="${esc(x.label)}"
+              onclick="verifyOneDisc(this.dataset.job,this.dataset.disc)">校验光盘</button>
+            <button class="sm ${x.burned ? "" : "pri"}" data-job="${esc(a.job_name)}" data-disc="${esc(x.label)}"
+              onclick="burnOneDisc(this.dataset.job,this.dataset.disc)">${x.burned ? "重刻" : "烧录此盘"}</button>
+          </td>
+        </tr>`;
+      }).join("");
+      return `<div class="item-blk">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px;">
+          <div>
+            <div><b>${esc(a.job_name)}</b> <span class="meta">${esc(a.source_rel)} · ${a.data_discs}数据+${a.parity_discs}校验 · 已刻 ${burnedCnt}/${discs.length}</span></div>
+            ${dirBadge}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            ${nextBtn}${par2Btn}
+            <button class="ghost sm" data-job="${esc(a.job_name)}" onclick="openLinkDiscModal(this.dataset.job)">挂盘位</button>
+            <button class="ghost sm" data-job="${esc(a.job_name)}" onclick="verifyArchive(this.dataset.job)">校验</button>
+            <button class="ghost sm" data-job="${esc(a.job_name)}" onclick="openDrillModal(this.dataset.job)">演练</button>
+          </div>
+        </div>
+        <table><thead><tr><th>盘标</th><th class="col-role">类型</th><th>体积</th><th>状态</th><th style="text-align:right;">操作</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="5" class="meta">正在生成第 1 张盘...</td></tr>'}</tbody></table>
+      </div>`;
+    }).join("");
+  } catch (e) { $("archivesList").textContent = "加载失败: " + e.message; }
+}
+
+async function openSettingsModal() {
+  $("settingsModal").classList.add("open");
+  $("rootsList").textContent = "加载中...";
+  try {
+    const s = await api("/api/settings");
+    $("setOutputRoot").value = s.output_root || "";
+    renderSettingsRoots(s.extra_archive_roots || []);
+  } catch (e) { $("rootsList").textContent = "读取配置失败: " + e.message; }
+}
+
+function renderSettingsRoots(roots) {
+  if (!roots.length) { $("rootsList").innerHTML = '<div class="meta">暂无额外归档目录</div>'; return; }
+  $("rootsList").innerHTML = roots.map(r =>
+    `<div class="root-item"><span>${esc(r)}</span><button class="ghost sm" data-root="${esc(r)}" onclick="removeArchiveRoot(this.dataset.root)">移除</button></div>`
+  ).join("");
+}
+
+async function saveOutputRoot() {
+  const val = $("setOutputRoot").value.trim();
+  if (!val) return alert("请输入有效的输出目录路径");
+  try {
+    const res = await api("/api/settings", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({output_root: val})
+    });
+    renderSettingsRoots(res.settings.extra_archive_roots || []);
+    loadInfo(); refreshArchives();
+    alert("默认输出目录已更新");
+  } catch (e) { alert("保存失败: " + e.message); }
+}
+
+async function addArchiveRoot() {
+  const val = $("newArchiveRoot").value.trim();
+  if (!val) return alert("请输入要纳管的本地归档目录路径");
+  try {
+    const res = await api("/api/settings", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({add_archive_root: val})
+    });
+    $("newArchiveRoot").value = "";
+    renderSettingsRoots(res.settings.extra_archive_roots || []);
+    loadInfo(); refreshArchives();
+  } catch (e) { alert("添加失败: " + e.message); }
+}
+
+async function removeArchiveRoot(rootPath) {
+  try {
+    const res = await api("/api/settings", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({remove_archive_root: rootPath})
+    });
+    renderSettingsRoots(res.settings.extra_archive_roots || []);
+    loadInfo(); refreshArchives();
+  } catch (e) { alert("移除失败: " + e.message); }
+}
+
+function openLinkDiscModal(jobName) {
+  activeLinkJob = jobName;
+  $("linkDiscJob").textContent = jobName;
+  $("linkDiscLabel").value = "DISC_P01";
+  $("linkDiscDir").value = "";
+  $("linkDiscModal").classList.add("open");
+}
+
+async function submitLinkDisc() {
+  const disc_label = $("linkDiscLabel").value.trim();
+  const dir_path = $("linkDiscDir").value.trim();
+  if (!disc_label || !dir_path) return alert("请填写盘位标识和外部目录绝对路径");
+  try {
+    await api(`/api/archives/${encodeURIComponent(activeLinkJob)}/link-disc`, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({disc_label, dir_path})
+    });
+    closeModal("linkDiscModal");
+    refreshArchives();
+  } catch (e) { alert("绑定失败: " + e.message); }
+}
+
+function openDrillModal(jobName) {
+  activeDrillJob = jobName;
+  $("drillJobName").textContent = jobName;
+  const arch = cachedArchives.find(a => a.job_name === jobName);
+  const discs = (arch && arch.discs) ? arch.discs : [];
+  const dataDiscs = discs.filter(x => x.role !== "parity");
+  $("drillDiscChecks").innerHTML = dataDiscs.map((x, idx) =>
+    `<label class="chk"><input type="checkbox" class="drill-chk" value="${esc(x.label)}" ${idx === 0 ? "checked" : ""} />${esc(x.label)}</label>`
+  ).join("") || '<span class="meta">未找到数据盘，请手动输入</span>';
+  $("drillCustomInput").value = "";
+  $("drillModal").classList.add("open");
+}
+
+async function submitDrill() {
+  const custom = $("drillCustomInput").value.trim();
+  let drop = [];
+  if (custom) {
+    drop = custom.split(",").map(x => x.trim()).filter(Boolean);
+  } else {
+    drop = [...document.querySelectorAll(".drill-chk:checked")].map(el => el.value);
+  }
+  if (!drop.length) return alert("请至少选择或输入 1 张要模拟损毁的盘位");
+  try {
+    const res = await api(`/api/archives/${encodeURIComponent(activeDrillJob)}/drill`, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({drop_discs: drop})
+    });
+    closeModal("drillModal");
+    selectedJobId = res.job.id; refreshJobs();
+  } catch (e) { alert("启动演练失败: " + e.message); }
+}
+
+window.addEventListener("resize", () => { const pre = $("jobLog"); if (pre) pre.scrollTop = pre.scrollHeight; });
+$("jobName").value = defaultJobName();
+renderBurnSummary();
+loadInfo(); refreshDrives(); browse(""); refreshJobs(); refreshArchives();
+setInterval(() => { refreshJobs(); refreshDrives(); }, 2000);
+setInterval(() => { loadInfo(); refreshArchives(); }, 5000);
+</script>
+</body>
+</html>
